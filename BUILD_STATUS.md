@@ -506,6 +506,43 @@ Test totals: Rust 141 green (115 las-core lib, 6 acceptance, 20
 kittest UI) workspace `--locked`; Python 317 passed / 22 skipped.
 
 
+## Session: the v0.4.9 remeasure attempt (probe healthy, the window re-tripped mid-plan, stopped honestly)
+
+The recorded resume path executed on 2026-12-01 up to a measured wall;
+the two goals were NOT remeasured and no result was written:
+
+- **14:52Z start, launcher discipline satisfied**: one fresh probe
+  through the proxy answered clean (the 11-23 window was lifted), so
+  goal 2 launched as the one live process (corpus index 2, the exact
+  rerun flags --goals 10 --start 2 --end 3 --kills 0 --timeout 900).
+- **30 sequential calls succeeded** at the proxy's >=4s spacing, the
+  last at 14:56:10Z (planner traffic, inputs 1.2k-3.6k tokens, zero
+  errors).  Then ~4 minutes of polite single-process traffic
+  re-tripped the account-wide window: the first 429 backoff followed,
+  the ladder (attempts 1-3 measured at 5s/15s/45s, attempt 5/5 at
+  300s) was still hot at 15:00Z.  **NEW MEASURED FACT**: a fresh
+  single probe does not imply the corpus can run - the account quota
+  is still nearly exhausted (consistent with the 0.4.6/0.4.7
+  daily-quota reading), and even ONE sequential bench process
+  re-trips it mid-plan.
+- **Stopped honestly, per the 0.4.6 discipline** (never run degraded:
+  a hot window burns goals as SERVER_ERROR deaths): the sequencer was
+  killed FIRST so goal 4 could not launch against the hot upstream,
+  then the bench at 15:00:35Z, BEFORE any goal failed.
+  bench/results/v0.4.9-repair/ is empty by design - nothing recorded,
+  nothing burned.
+- **Resume path (now with the re-trip lesson)**: a scheduled daily
+  probe reruns the two goals the moment a window with real depth
+  appears - probe once; if clean, launch goal 2 and abort at the
+  FIRST 429 (do not let the bench continue past it):
+    cd scripts && bun add z-ai-web-dev-sdk   # node_modules is untracked
+    node zai_openai_proxy.mjs &              # listens on 127.0.0.1:8466
+    PYTHONPATH=. python3 -m bench --provider zai --model glm-4-plus \
+        --goals 10 --start 2 --end 3 --kills 0 --timeout 900 \
+        --out bench/results/v0.4.9-repair
+    PYTHONPATH=. python3 -m bench ... --start 4 --end 5 ...  # after goal 2 exits
+  then append the numbers here.
+
 ## Session: v0.4.9 - handoff repair budgeted by chain length (the rerun's NEXT item, engine half shipped)
 
 The measured NEXT item from the rerun record, engine half done and
